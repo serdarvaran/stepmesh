@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0 (2026-12-15)
+
+- `Options::max_boundary_gap`: how far a face's boundary may lie from its surface. CAD kernels
+  keep edges within their modelling tolerance of the surfaces, which can be well above the mesh
+  tolerance; with a gap set, such a face is meshed to the deflection plus its gap instead of
+  failing. The default, `None`, keeps the 0.1 behaviour: a boundary farther off than the
+  deflection is an error. The new field breaks code that builds `Options` without
+  `..Default::default()`.
+- Refinement no longer splits triangles at a copy of a pole that lies off the surface at its own
+  parameters (a row collapsed short of a point): no split brings them closer, and on a large face
+  the splitting never ended.
+
 ## 0.1.1 (2026-12-15)
 
 Documentation only: the README shows meshed parts, says what the crate is for and links the

@@ -28,7 +28,7 @@ be right: slicers, viewers, cost estimates, CAM previews.
 
 ```toml
 [dependencies]
-stepmesh = "0.1"
+stepmesh = "0.2"
 ```
 
 ```rust,no_run
@@ -54,8 +54,10 @@ for solid in &mesh.solids {
 - A file this crate cannot mesh faithfully fails with an `Error` naming the reason (unsupported
   entity, open shell, a face that cannot be laid out in its parameter space, a boundary farther
   from its face than the deflection, a face whose mesh does not reach the tolerances, a mesh that
-  would not close). It never returns an approximate or
-  partial result.
+  would not close). It never returns an approximate or partial result.
+- CAD kernels keep edges within their modelling tolerance of the surfaces, which can exceed the
+  deflection. `Options::max_boundary_gap` accepts boundaries up to that far off; such a face is
+  meshed to the deflection plus its gap.
 
 ## Supported entities
 
@@ -101,10 +103,12 @@ oriented is an error.
   the deflection times the area). Any result outside that is a failure, as is a panic or timeout.
 - On the CAx-IF test files shipped with occt-import-js 0.0.23, of the 44 files OpenCascade reads,
   40 match and 4 fail with an explicit error: their edges lie farther from their faces than the
-  default deflection.
+  default deflection (up to 0.035 mm). With `max_boundary_gap: Some(0.1)`, 43 match and the
+  fourth has an OpenCascade reference shown to be wrong.
 - On 1000 files of the ABC dataset, 959 match, 5 have an OpenCascade reference shown to be wrong
   and 36 fail with an explicit error (mostly edges farther from their faces than the deflection).
-  None is read wrong.
+  With `max_boundary_gap: Some(0.1)`, 21 of the 28 files with such edges match as well. None is
+  read wrong either way.
 
 ## License
 
