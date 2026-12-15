@@ -5,7 +5,26 @@ their B-rep solids into closed, consistently oriented triangle meshes in millime
 code: the only dependency is [`spade`](https://crates.io/crates/spade) for constrained Delaunay
 triangulation.
 
+![Meshes of four test parts: a filleted box, a cylinder with a side hole, a revolved B-spline and a torus](https://raw.githubusercontent.com/serdarvaran/stepmesh/main/docs/meshes.svg)
+
+*Four of the test fixtures meshed at 0.05 mm deflection (the default is 0.003 mm).*
+
 Project page (Turkish): <https://vrnsoft.com.tr/yazilim/stepmesh>
+
+## Why stepmesh
+
+Getting the volume, area or a mesh of a CAD part in Rust has meant linking OpenCascade, a large
+C++ build, or trusting a mesh nobody checked. stepmesh is for programs that need those numbers to
+be right: slicers, viewers, cost estimates, CAM previews.
+
+- Nothing to link: plain Rust and one dependency, no C or C++ toolchain.
+- Every mesh is closed and consistently oriented, so its volume is meaningful.
+- On B-spline, swept and offset faces each triangle's distance to the surface is bounded from
+  the control net.
+- A file it cannot mesh faithfully is an `Error` with the reason.
+- Checked against OpenCascade on the CAx-IF test files and 1000 ABC models: none read wrong.
+
+## Quick start
 
 ```toml
 [dependencies]
