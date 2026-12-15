@@ -1,6 +1,6 @@
 [package]
 name = "stepmesh"
-version = "0.1.0"
+version = "0.1.1"
 description = "Pure Rust STEP (ISO 10303-21) reader that turns B-rep solids into watertight triangle meshes"
 keywords = ["step", "cad", "mesh", "brep", "tessellation"]
 categories = ["parser-implementations", "graphics", "science"]

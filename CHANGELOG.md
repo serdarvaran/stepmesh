@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 (2026-12-15)
+
+Documentation only: the README shows meshed parts, says what the crate is for and links the
+project page (also the crate's homepage). No code changes.
+
 ## 0.1.0 (2026-11-03)
 
 First release: STEP (ISO 10303-21) files to closed, oriented triangle meshes in millimetres.
