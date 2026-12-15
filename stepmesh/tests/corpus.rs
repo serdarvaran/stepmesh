@@ -5,7 +5,8 @@
 //!
 //! Optional: STEPMESH_TIMEOUT_S (default 120), STEPMESH_OUT (one JSON line per file),
 //! STEPMESH_DISPUTED (lines `path<TAB>reason`: files whose OpenCascade reference was shown to be
-//! wrong; reported as "reference disputed", never as ok).
+//! wrong; reported as "reference disputed", never as ok), STEPMESH_MAX_BOUNDARY_GAP (millimetres,
+//! sets [`Options::max_boundary_gap`]).
 //! A file passes when stepmesh returns an error, or returns solids whose count matches, whose
 //! bounds are within 0.1 % of the diagonal (or the deflections of both meshes on small parts),
 //! and whose volume is within 0.1 % of OpenCascade's own mesh at the same tolerances or within
@@ -172,6 +173,12 @@ fn corpus_gate() {
         .filter_map(|l| l.split_once('\t'))
         .map(|(a, b)| (a.to_string(), b.to_string()))
         .collect();
+    let options = Options {
+        max_boundary_gap: std::env::var("STEPMESH_MAX_BOUNDARY_GAP")
+            .ok()
+            .map(|s| s.parse().expect("STEPMESH_MAX_BOUNDARY_GAP")),
+        ..Options::default()
+    };
     std::panic::set_hook(Box::new(|_| {}));
 
     let mut classes: BTreeMap<String, usize> = BTreeMap::new();
@@ -186,8 +193,9 @@ fn corpus_gate() {
         let bytes = std::fs::read(path).expect("corpus file");
         let (tx, rx) = mpsc::channel();
         let start = Instant::now();
+        let o = options.clone();
         std::thread::spawn(move || {
-            let res = std::panic::catch_unwind(|| read_step(&bytes, &Options::default()));
+            let res = std::panic::catch_unwind(|| read_step(&bytes, &o));
             let _ = tx.send(res);
         });
         let (class, detail) = match rx.recv_timeout(timeout) {

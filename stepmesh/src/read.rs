@@ -69,6 +69,14 @@ pub fn read_step(bytes: &[u8], options: &Options) -> Result<StepMesh, Error> {
             "angular_deflection must be in (0, pi]",
         ));
     }
+    if options
+        .max_boundary_gap
+        .is_some_and(|g| !(g.is_finite() && g >= 0.0))
+    {
+        return Err(Error::InvalidOptions(
+            "max_boundary_gap must be finite and not negative",
+        ));
+    }
     let x = p21::parse(bytes)?;
     let model = decode_model(&x)?;
     let d = Decoder::new(&x);

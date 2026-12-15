@@ -729,6 +729,54 @@ mod seamless {
     }
 
     #[test]
+    fn apex_row_longer_than_the_deflection() {
+        // As above, but the side u = 1 is a 10 µm segment rather than a point: short enough to
+        // count as collapsed, long enough that its copies of the apex lie farther from the
+        // surface at their own parameters than the deflection. Refining around them gains
+        // nothing.
+        use stepmesh::internals::Nurbs2;
+        let (a, b, c) = ([0.0, 0.0, 0.0], [10.0, 0.0, 0.0], [5.0, 10.0, 0.0]);
+        let h = |p: [f64; 3]| [p[0], p[1], p[2], 1.0];
+        let half = 0.005;
+        let mid = |p: [f64; 3]| h([(p[0] + c[0]) / 2.0, (p[1] + c[1]) / 2.0, 2.0]);
+        let patch = Surface::Nurbs(Nurbs2 {
+            du: 2,
+            dv: 1,
+            ku: vec![0.0, 0.0, 0.0, 1e-3, 1e-3, 1e-3],
+            kv: vec![0.0, 0.0, 1.0, 1.0],
+            ctrl: vec![
+                vec![h(a), h(b)],
+                vec![mid(a), mid(b)],
+                vec![h([c[0] - half, c[1], 0.0]), h([c[0] + half, c[1], 0.0])],
+            ],
+            closed_u: false,
+            closed_v: false,
+        });
+        let side = |from: [f64; 3]| -> Vec<[f64; 3]> {
+            let v = if from == a { 0.0 } else { 1.0 };
+            (0..64)
+                .map(|i| patch.point(1e-3 * i as f64 / 64.0, v))
+                .chain([c])
+                .collect()
+        };
+        let polys = HashMap::from([(1u64, vec![a, b]), (2, side(b)), (3, side(a))]);
+        let face = Face {
+            id: 1,
+            surface: patch,
+            same_sense: true,
+            outer: Some(0),
+            loops: vec![(Loop::Edges(vec![(1, true), (2, true), (3, false)]), true)],
+        };
+        let o = Options {
+            max_triangles: Some(100_000),
+            ..Options::default()
+        };
+        let fm = tessellate_face(&face, &polys, &o).unwrap();
+        // Refining around the copies tripled the mesh, and on a larger face never ended.
+        assert!(fm.tris.len() < 5000, "{}", fm.tris.len());
+    }
+
+    #[test]
     fn plane_with_a_parameter_a_hair_from_zero() {
         // Exporters write coordinates such as 1e-45 for zero; the triangulation takes no
         // magnitude that small but zero.

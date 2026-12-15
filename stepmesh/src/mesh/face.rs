@@ -1,5 +1,6 @@
 //! Triangulation of one face in its (u, v) parameter space.
 
+use std::cell::Cell;
 use std::collections::{HashMap, VecDeque};
 
 use spade::handles::{FixedFaceHandle, FixedVertexHandle, InnerTag};
@@ -70,6 +71,8 @@ struct Ctx<'a> {
     /// Edges whose polylines cross in parameter space, when they do.
     crossing: Vec<u64>,
     normal_bounds: NormalBounds,
+    /// Largest distance of a boundary point from the surface seen so far.
+    gap: Cell<f64>,
 }
 
 pub fn tessellate_face(
@@ -88,20 +91,22 @@ pub(super) fn tessellate(
     o: &Options,
 ) -> Result<FaceMesh, (Error, Vec<u64>)> {
     let plain = |e: Error| (e, Vec::new());
-    let ctx = |swapped: bool| Ctx {
-        f,
-        s: Param {
-            surface: &f.surface,
-            swapped,
-        },
-        same_sense: f.same_sense != swapped,
-        o,
-        inner: Vec::new(),
-        crossing: Vec::new(),
-        normal_bounds: NormalBounds::default(),
-    };
-    let mut c = ctx(false);
+    let widened;
+    let mut c = Ctx::new(f, o, false);
     let mut loops = c.map_loops(edges).map_err(plain)?;
+    // A boundary off the surface by more than the tolerance keeps the triangles along it off by as
+    // much: the face is meshed to the tolerance plus that gap.
+    let gap = c.gap.get();
+    if gap > o.linear_deflection {
+        widened = Options {
+            linear_deflection: o.linear_deflection + gap,
+            ..o.clone()
+        };
+        c = Ctx::new(f, &widened, false);
+        loops = c.map_loops(edges).map_err(plain)?;
+    }
+    let opts = c.o;
+    let ctx = |swapped: bool| Ctx::new(f, opts, swapped);
     // Loops going round along v only are closed with u and v swapped.
     let along = |c: &Ctx, l: &[BPoint]| c.advance(l);
     if loops.iter().any(|l| along(&c, l).1 != 0.0) && loops.iter().all(|l| along(&c, l).0 == 0.0) {
@@ -151,18 +156,7 @@ pub(super) fn clip_ears(
     edges: &HashMap<u64, Vec<P3>>,
     o: &Options,
 ) -> Result<FaceMesh, Error> {
-    let c = Ctx {
-        f,
-        s: Param {
-            surface: &f.surface,
-            swapped: false,
-        },
-        same_sense: f.same_sense,
-        o,
-        inner: Vec::new(),
-        crossing: Vec::new(),
-        normal_bounds: NormalBounds::default(),
-    };
+    let c = Ctx::new(f, o, false);
     let crossing = || c.fail("the boundary crosses itself in parameter space");
     let loops = c.map_loops(edges)?;
     let [l] = loops.as_slice() else {
@@ -263,7 +257,23 @@ fn loop_points(
     (!out.is_empty()).then_some(out)
 }
 
-impl Ctx<'_> {
+impl<'a> Ctx<'a> {
+    fn new(f: &'a Face, o: &'a Options, swapped: bool) -> Self {
+        Ctx {
+            f,
+            s: Param {
+                surface: &f.surface,
+                swapped,
+            },
+            same_sense: f.same_sense != swapped,
+            o,
+            inner: Vec::new(),
+            crossing: Vec::new(),
+            normal_bounds: NormalBounds::default(),
+            gap: Cell::new(0.0),
+        }
+    }
+
     fn error(face: u64, reason: &'static str) -> Error {
         Error::Projection { face, reason }
     }
@@ -318,9 +328,17 @@ impl Ctx<'_> {
                 .project(p, hint)
                 .ok_or_else(|| self.fail("projection onto the surface did not converge"))?;
             let distance = norm(sub(self.s.point(q.0, q.1), p));
-            if !distance.is_finite() || distance > self.o.linear_deflection {
+            if !distance.is_finite()
+                || distance
+                    > self
+                        .o
+                        .max_boundary_gap
+                        .unwrap_or(0.0)
+                        .max(self.o.linear_deflection)
+            {
                 return Err(self.fail("a boundary point lies off the surface"));
             }
+            self.gap.set(self.gap.get().max(distance));
             sing[i] = self.singular(q);
             uv[i] = q;
             if !sing[i].0 && !sing[i].1 {
@@ -1132,6 +1150,17 @@ impl Ctx<'_> {
                 continue;
             }
             if certified == Some(false) {
+                // A copy of a pole can lie off the surface at its own parameters by more than the
+                // deflection (a row collapsed short of a point): refining around it never brings
+                // the triangle any closer.
+                let stuck = v.iter().any(|b| {
+                    b.pole
+                        && norm(sub(self.s.point(b.uv.0, b.uv.1), b.p)) > self.o.linear_deflection
+                });
+                if stuck && self.s.fan_within(v.map(|b| b.uv), v.map(|b| b.p), self.o) {
+                    checked.triangles.insert(key);
+                    continue;
+                }
                 // The centroid alone: splitting the sides as well overshoots the tolerance
                 // several times over.
                 out.push((uv_c, face.vertices()[0].fix()));

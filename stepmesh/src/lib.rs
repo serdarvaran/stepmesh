@@ -33,6 +33,11 @@ pub struct Options {
     pub angular_deflection: f64,
     /// Fail with [`Error::TriangleLimit`] above this many triangles.
     pub max_triangles: Option<usize>,
+    /// Largest distance, in millimetres, of a face's boundary from its surface. CAD kernels keep
+    /// edges within their modelling tolerance of the surfaces, which can exceed the linear
+    /// deflection; a face whose boundary lies farther off than the deflection is then meshed to the
+    /// deflection plus that gap. `None`: a boundary farther off than the deflection is an error.
+    pub max_boundary_gap: Option<f64>,
 }
 
 impl Default for Options {
@@ -41,6 +46,7 @@ impl Default for Options {
             linear_deflection: 0.003,
             angular_deflection: 0.5,
             max_triangles: None,
+            max_boundary_gap: None,
         }
     }
 }

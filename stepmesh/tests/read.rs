@@ -212,3 +212,53 @@ fn instances_are_placed() {
         "{x:?}"
     );
 }
+
+const RELAXED: Options = Options {
+    linear_deflection: 0.003,
+    angular_deflection: 0.5,
+    max_triangles: None,
+    max_boundary_gap: Some(0.1),
+};
+
+#[test]
+fn negative_boundary_gap_is_invalid() {
+    let o = Options {
+        max_boundary_gap: Some(-1.0),
+        ..Options::default()
+    };
+    assert!(matches!(
+        read_step(fixture("box.step").as_bytes(), &o),
+        Err(Error::InvalidOptions(_))
+    ));
+}
+
+/// box.step with face #17's plane (x = -5, normal +x) moved along x by `gap`, its edges left in place.
+fn box_with_plane_off_its_edges(gap: f64) -> String {
+    let point = "#34 = CARTESIAN_POINT('',(-5.,-10.,-15.));";
+    let text = fixture("box.step");
+    assert!(text.contains(point));
+    text.replacen(
+        point,
+        &format!("#34 = CARTESIAN_POINT('',({:?},-10.,-15.));", -5.0 - gap),
+        1,
+    )
+}
+
+#[test]
+fn edges_within_modelling_tolerance_of_the_surface() {
+    // CAD kernels keep edges within their modelling tolerance of the surfaces, which can be
+    // well above the mesh tolerance: 0.035 mm in CAx-IF test files. Allowed only on request.
+    let text = box_with_plane_off_its_edges(0.02);
+    assert!(matches!(read(&text), Err(Error::Projection { .. })));
+    let m = read_step(text.as_bytes(), &RELAXED).unwrap();
+    assert!((volume(&m) - 6000.0).abs() < 1e-9, "{}", volume(&m));
+}
+
+#[test]
+fn edges_beyond_the_allowed_gap_are_an_error() {
+    let r = read_step(box_with_plane_off_its_edges(0.5).as_bytes(), &RELAXED);
+    assert!(
+        matches!(r, Err(Error::Projection { reason, .. }) if reason.contains("off the surface")),
+        "{r:?}"
+    );
+}
